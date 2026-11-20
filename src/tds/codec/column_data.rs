@@ -2067,20 +2067,26 @@ mod tests {
 
     #[tokio::test]
     async fn f64_with_fixedlen_money() {
-        test_round_trip(
-            TypeInfo::FixedLen(FixedLenType::Money),
-            ColumnData::F64(Some(3.5)),
-        )
-        .await;
+        let ti = TypeInfo::FixedLen(FixedLenType::Money);
+        let buf = encode_with_ti(&ti, ColumnData::F64(Some(3.5))).unwrap();
+        let reader = &mut buf.into_sql_read_bytes();
+        let nd = ColumnData::decode(reader, &ti).await.unwrap();
+        assert_eq!(
+            nd,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(35000, 4)))
+        );
     }
 
     #[tokio::test]
     async fn f64_with_fixedlen_smallmoney() {
-        test_round_trip(
-            TypeInfo::FixedLen(FixedLenType::Money4),
-            ColumnData::F64(Some(3.5)),
-        )
-        .await;
+        let ti = TypeInfo::FixedLen(FixedLenType::Money4);
+        let buf = encode_with_ti(&ti, ColumnData::F64(Some(3.5))).unwrap();
+        let reader = &mut buf.into_sql_read_bytes();
+        let nd = ColumnData::decode(reader, &ti).await.unwrap();
+        assert_eq!(
+            nd,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(35000, 4)))
+        );
     }
 
     #[test]
@@ -2219,18 +2225,21 @@ mod tests {
 
     #[tokio::test]
     async fn f64_with_varlen_money() {
-        test_round_trip(
-            TypeInfo::VarLenSized(VarLenContext::new(VarLenType::Money, 8, None)),
-            ColumnData::F64(Some(3.5)),
-        )
-        .await;
+        let ti = TypeInfo::VarLenSized(VarLenContext::new(VarLenType::Money, 8, None));
+        let buf = encode_with_ti(&ti, ColumnData::F64(Some(3.5))).unwrap();
+        let reader = &mut buf.into_sql_read_bytes();
+        let nd = ColumnData::decode(reader, &ti).await.unwrap();
+        assert_eq!(
+            nd,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(35000, 4)))
+        );
     }
 
     #[tokio::test]
     async fn none_f64_with_varlen_money() {
         test_round_trip(
             TypeInfo::VarLenSized(VarLenContext::new(VarLenType::Money, 8, None)),
-            ColumnData::F64(None),
+            ColumnData::Numeric(None),
         )
         .await;
     }
@@ -2410,7 +2419,10 @@ mod tests {
 
         let reader = &mut buf.into_sql_read_bytes();
         let nd = ColumnData::decode(reader, &ti).await.unwrap();
-        assert_eq!(nd, ColumnData::F64(Some(3.5)));
+        assert_eq!(
+            nd,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(35000, 4)))
+        );
     }
 
     #[tokio::test]
@@ -2420,7 +2432,7 @@ mod tests {
 
         let reader = &mut buf.into_sql_read_bytes();
         let nd = ColumnData::decode(reader, &ti).await.unwrap();
-        assert_eq!(nd, ColumnData::F64(None));
+        assert_eq!(nd, ColumnData::Numeric(None));
     }
 
     // ----- Numeric rescale on encode (lines 859-879) -----

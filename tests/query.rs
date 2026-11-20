@@ -2654,10 +2654,11 @@ where
         .await?
         .unwrap();
 
-    assert_eq!(Some(1.23), row.get(0));
-    assert_eq!(Some(2.33), row.get(1));
-    assert_eq!(Some(4.56), row.get(2));
-    assert_eq!(Some(5.67), row.get(3));
+    let money = |v: i128| Some(tiberius::numeric::Numeric::new_with_scale(v, 4));
+    assert_eq!(money(12_300), row.get(0));
+    assert_eq!(money(23_300), row.get(1));
+    assert_eq!(money(45_600), row.get(2));
+    assert_eq!(money(56_700), row.get(3));
 
     Ok(())
 }

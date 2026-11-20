@@ -1,4 +1,4 @@
-use crate::{error::Error, sql_read_bytes::SqlReadBytes, ColumnData};
+use crate::{error::Error, sql_read_bytes::SqlReadBytes, tds::Numeric, ColumnData};
 use bytes::BufMut;
 use std::fmt::Display;
 
@@ -218,14 +218,19 @@ where
     R: SqlReadBytes + Unpin,
 {
     let res = match len {
-        0 => ColumnData::F64(None),
-        4 => ColumnData::F64(Some(src.read_i32_le().await? as f64 / 1e4)),
-        8 => ColumnData::F64(Some({
-            let high = src.read_i32_le().await? as i64;
-            let low = src.read_u32_le().await? as f64;
-
-            ((high << 32) as f64 + low) / 1e4
-        })),
+        0 => ColumnData::Numeric(None),
+        4 => ColumnData::Numeric(Some(Numeric::new_with_scale(
+            i128::from(src.read_i32_le().await?),
+            MONEY_SCALE as u8,
+        ))),
+        8 => {
+            let high = i64::from(src.read_i32_le().await?);
+            let low = i64::from(src.read_u32_le().await?);
+            ColumnData::Numeric(Some(Numeric::new_with_scale(
+                i128::from((high << 32) | low),
+                MONEY_SCALE as u8,
+            )))
+        }
         _ => {
             return Err(Error::Protocol(
                 format!("money: length of {} is invalid", len).into(),
@@ -249,10 +254,10 @@ mod tests {
         buf.put_i32_le(12345);
 
         let data = decode(&mut buf.into_sql_read_bytes(), 4).await.unwrap();
-        match data {
-            ColumnData::F64(Some(v)) => assert!((v - 1.2345).abs() < 1e-9, "v={}", v),
-            other => panic!("expected F64, got {:?}", other),
-        }
+        assert_eq!(
+            data,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(12345, 4)))
+        );
     }
 
     // `money` (len 8) is two 32-bit words: `((high << 32) + low) / 1e4`.
@@ -264,10 +269,53 @@ mod tests {
         buf.put_u32_le(30000); // low word
 
         let data = decode(&mut buf.into_sql_read_bytes(), 8).await.unwrap();
-        match data {
-            ColumnData::F64(Some(v)) => assert!((v - 429499.7296).abs() < 1e-6, "v={}", v),
-            other => panic!("expected F64, got {:?}", other),
+        assert_eq!(
+            data,
+            ColumnData::Numeric(Some(Numeric::new_with_scale(4_294_997_296, 4)))
+        );
+    }
+
+    // The extremes of `money` are exact: an `f64` would round every scaled value past 2^53.
+    #[tokio::test]
+    async fn decode_money_extremes_are_exact() {
+        for scaled in [
+            i64::MAX,
+            i64::MIN,
+            i64::MAX - 1,
+            -1,
+            0,
+            9_007_199_254_740_993,
+        ] {
+            let mut buf = BytesMut::new();
+            buf.put_i32_le((scaled >> 32) as i32);
+            buf.put_u32_le(scaled as u32);
+
+            let data = decode(&mut buf.into_sql_read_bytes(), 8).await.unwrap();
+            assert_eq!(
+                data,
+                ColumnData::Numeric(Some(Numeric::new_with_scale(i128::from(scaled), 4))),
+                "scaled {scaled}"
+            );
         }
+    }
+
+    // The extremes of `smallmoney` and a NULL of each length.
+    #[tokio::test]
+    async fn decode_smallmoney_extremes_and_null() {
+        for scaled in [i32::MAX, i32::MIN, -1, 0] {
+            let mut buf = BytesMut::new();
+            buf.put_i32_le(scaled);
+
+            let data = decode(&mut buf.into_sql_read_bytes(), 4).await.unwrap();
+            assert_eq!(
+                data,
+                ColumnData::Numeric(Some(Numeric::new_with_scale(i128::from(scaled), 4)))
+            );
+        }
+        let data = decode(&mut BytesMut::new().into_sql_read_bytes(), 0)
+            .await
+            .unwrap();
+        assert_eq!(data, ColumnData::Numeric(None));
     }
 
     // Reverses the on-wire money representation the same way `decode` does,
