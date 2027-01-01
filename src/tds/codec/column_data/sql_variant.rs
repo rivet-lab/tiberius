@@ -167,7 +167,7 @@ where
             let encoder = collation.encoding()?;
             let s = encoder
                 .decode_without_bom_handling_and_without_replacement(buf.as_ref())
-                .ok_or_else(|| Error::InvalidText { column: None })?
+                .ok_or(Error::InvalidText { column: None })?
                 .to_string();
 
             ColumnData::String(Some(s.into()))
