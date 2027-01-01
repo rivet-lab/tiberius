@@ -656,9 +656,9 @@ impl Config {
     /// so a column can legitimately hold lone (unpaired) surrogates or other
     /// sequences that are not valid Unicode. By default tiberius decodes these
     /// values *strictly*: a malformed sequence aborts the row stream with an
-    /// error — [`Error::Protocol`] for NVARCHAR/NCHAR and [`Error::Utf16`] for
-    /// NTEXT (an odd, desynced byte length is always [`Error::Protocol`], in
-    /// both modes; see below). Strict decoding
+    /// error — [`Error::InvalidText`] with the name of the column (an odd,
+    /// desynced byte length is always [`Error::Protocol`], in both modes; see
+    /// below). Strict decoding
     /// is the safer default because it also surfaces framing desyncs (a decode
     /// that silently "succeeds" on garbage can mask a misaligned read).
     ///
@@ -688,7 +688,7 @@ impl Config {
     /// ```
     ///
     /// [`Error::Protocol`]: crate::error::Error::Protocol
-    /// [`Error::Utf16`]: crate::error::Error::Utf16
+    /// [`Error::InvalidText`]: crate::error::Error::InvalidText
     pub fn lossy_utf16_decoding(&mut self, lossy: bool) {
         self.lossy_utf16_decoding = lossy;
     }

@@ -167,7 +167,7 @@ where
             let encoder = collation.encoding()?;
             let s = encoder
                 .decode_without_bom_handling_and_without_replacement(buf.as_ref())
-                .ok_or_else(|| Error::Encoding("sql_variant: invalid sequence".into()))?
+                .ok_or_else(|| Error::InvalidText { column: None })?
                 .to_string();
 
             ColumnData::String(Some(s.into()))
@@ -185,7 +185,11 @@ where
             }
 
             let buf: Vec<u16> = buf.chunks(2).map(LittleEndian::read_u16).collect();
-            ColumnData::String(Some(String::from_utf16(&buf)?.into()))
+            ColumnData::String(Some(
+                String::from_utf16(&buf)
+                    .map_err(|_| Error::InvalidText { column: None })?
+                    .into(),
+            ))
         }
         VarLenType::BigBinary | VarLenType::BigVarBin => {
             // propData = max length (2 bytes)

@@ -31,7 +31,7 @@ where
 
             encoder
                 .decode_without_bom_handling_and_without_replacement(buf.as_ref())
-                .ok_or_else(|| Error::Encoding("invalid sequence".into()))?
+                .ok_or_else(|| Error::InvalidText { column: None })?
                 .to_string()
         }
         // NTEXT
@@ -66,7 +66,7 @@ where
             if src.context().lossy_utf16() {
                 String::from_utf16_lossy(&buf[..])
             } else {
-                String::from_utf16(&buf[..])?
+                String::from_utf16(&buf[..]).map_err(|_| Error::InvalidText { column: None })?
             }
         }
     };
@@ -152,7 +152,7 @@ mod tests {
         let err = decode(&mut buf.into_sql_read_bytes(), None)
             .await
             .expect_err("strict ntext must reject malformed UTF-16");
-        assert!(matches!(err, Error::Utf16));
+        assert!(matches!(err, Error::InvalidText { column: None }));
     }
 
     #[tokio::test]
