@@ -91,6 +91,14 @@ impl Error {
         }
     }
 
+    /// The column whose value is not valid text, if the error is an [`Error::InvalidText`] that names one.
+    pub fn invalid_text_column(&self) -> Option<&str> {
+        match self {
+            Error::InvalidText { column } => column.as_deref(),
+            _ => None,
+        }
+    }
+
     /// True, if the error was caused by a deadlock.
     pub fn is_deadlock(&self) -> bool {
         self.code().map(|c| c == 1205).unwrap_or(false)
